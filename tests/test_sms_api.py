@@ -12,7 +12,7 @@ class TestNiceSmsApi(TransactionCase):
     def _send(self, numbers, payload):
         response = Mock()
         response.json.return_value = payload
-        with patch('oe_sms.models.sms_api.requests.post', return_value=response) as post:
+        with patch('odoo.addons.oe_sms.models.sms_api.requests.post', return_value=response) as post:
             result = SmsApi._send_sms_niksms(object(), 'سلام', numbers, 'user', 'pass', '50004703')
         return result, post
 
@@ -46,6 +46,6 @@ class TestNiceSmsApi(TransactionCase):
     def test_http_error_returns_none(self):
         response = Mock()
         response.raise_for_status.side_effect = RuntimeError('connection error')
-        with patch('oe_sms.models.sms_api.requests.post', return_value=response):
+        with patch('odoo.addons.oe_sms.models.sms_api.requests.post', return_value=response):
             result = SmsApi._send_sms_niksms(object(), 'سلام', '989122399413', 'user', 'pass', '50004703')
         self.assertIsNone(result)
