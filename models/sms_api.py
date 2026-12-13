@@ -147,12 +147,56 @@ class SmsApi(SmsApi):
             _logger.error('An error encountered: %s ' % e)
         return response
 
-    
-    
-    
+    def _send_sms_niksms(self, message, numbers, sms_user, sms_password, sms_originator, send_type=1):
+        """Send an SMS through the Nice SMS API (https://niksms.com/fa/api-sms).
+
+        A single recipient is sent through the ``PtpSms`` endpoint while a list
+        of recipients (a batch of identical messages) is sent through
+        ``GroupSms``. In both cases the request is a JSON POST and the response
+        is a JSON object whose ``Status`` field is ``1`` when the message was
+        accepted. ``None`` is returned when the request failed so that the
+        caller can report a server error.
+        """
+        if isinstance(numbers, (list, tuple)):
+            endpoint = 'GroupSms'
+            numbers_payload = list(numbers)
+        else:
+            endpoint = 'PtpSms'
+            numbers_payload = numbers
+
+        data = {
+            'username': sms_user,
+            'password': sms_password,
+            'senderNumber': sms_originator,
+            'message': message,
+            'numbers': numbers_payload,
+            'sendType': send_type,
+        }
+        try:
+            response = requests.post(
+                'https://niksms.com/fa/publicapi/{}'.format(endpoint),
+                json=data,
+                timeout=60,
+            )
+            response.raise_for_status()
+            result = response.json()
+        except Exception as e:
+            _logger.error('An error encountered while sending an SMS through Nice SMS: %s', e)
+            return None
+
+        if not isinstance(result, dict) or str(result.get('Status')) != '1':
+            warning = None
+            if isinstance(result, dict):
+                warning = result.get('WarningMessage') or result.get('WarningMessages')
+            _logger.error('Nice SMS rejected the message: %s', warning or result)
+            return None
+        return result
+
     def _send_sms_single(self, message, number):
         sms_provider_type = self.env['ir.config_parameter'].sudo().get_param('oe_sms.sms_provider_type')
         sms_api_key =  self.env['ir.config_parameter'].sudo().get_param('oe_sms.sms_api_key')
+        sms_user =  self.env['ir.config_parameter'].sudo().get_param('oe_sms.sms_user')
+        sms_password =  self.env['ir.config_parameter'].sudo().get_param('oe_sms.sms_password')
         sms_originator =  self.env['ir.config_parameter'].sudo().get_param('oe_sms.sms_originator')
         status_code = 0
         if sms_provider_type == 'melipayamak':
@@ -167,6 +211,10 @@ class SmsApi(SmsApi):
         if sms_provider_type == 'ghasedak':
             response = self._send_sms_ghasedak(message,number,sms_api_key,sms_originator)
             status_code = response.status_code
+
+        if sms_provider_type == 'niksms':
+            response = self._send_sms_niksms(message, number, sms_user, sms_password, sms_originator)
+            status_code = 200 if response is not None else 500
 
         return status_code
     
@@ -503,7 +551,40 @@ class SmsApi(SmsApi):
                     return_values.append(return_value)
 
             return return_values
-      
-       
-       
+
+        if sms_provider_type == 'niksms':
+            return_values = []
+
+            sms_user = self.env['ir.config_parameter'].sudo().get_param('oe_sms.sms_user')
+            sms_password = self.env['ir.config_parameter'].sudo().get_param('oe_sms.sms_password')
+            sms_originator = self.env['ir.config_parameter'].sudo().get_param('oe_sms.sms_originator')
+
+            for message in messages:
+                numbers = [number['number'] for number in message['numbers']]
+                response = self._send_sms_niksms(message['content'], numbers, sms_user, sms_password, sms_originator)
+                error_message = None if response is not None else 'The SMS could not be sent by Nice SMS.'
+                for number in message['numbers']:
+                    return_value = {
+                        'uuid': number.get('uuid'),
+                        'state': 'success' if response is not None else 'server_error',
+                        'credit': 0,
+                        'kavenegar': False,
+                        'melipayamak': False,
+                        'ghasedak': False,
+                        'ippanel': False,
+                        'asanak': False,
+                        'niksms': True,
+                    }
+                    if response is None:
+                        sms_id = self.env['sms.sms'].sudo().search([('uuid', '=', number['uuid'])])
+                        sms_id.write({
+                            'oe_status_code': 500,
+                            'oe_status_error': error_message,
+                        })
+                        sms_id.with_context(from_sms_api=True).action_generate_activity(
+                            error_message, sms_id.mail_message_id.model, sms_id.mail_message_id.res_id, sms_id)
+                    return_values.append(return_value)
+
+            return return_values
+
         return super(SmsApi, self)._send_sms_batch(messages, delivery_reports_url)
