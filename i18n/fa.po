@@ -42,6 +42,12 @@ msgid "Meli Payamak"
 msgstr ""
 
 #. module: oe_sms
+#: model:ir.model.fields.selection,name:oe_sms.selection__res_config_settings__sms_provider_type__niksms
+#: model:ir.model.fields.selection,name:oe_sms.selection__sms_sms__sms_send_from__niksms
+msgid "Nice SMS"
+msgstr "نیک اسمس"
+
+#. module: oe_sms
 #: model:ir.model.fields.selection,name:oe_sms.selection__sms_sms__oe_reason_code__0
 msgid "No error"
 msgstr ""

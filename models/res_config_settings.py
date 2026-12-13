@@ -12,6 +12,7 @@ class ResConfigSettings(models.TransientModel):
             ('melipayamak', 'MeliPayamak'),
             ('ippanel', 'IPPanel'),
             ('asanak', 'Asanak'),
+            ('niksms', 'Nice SMS'),
             ('odoo_iap', 'Odoo IAP'),
         ],
         string='SMS Provider',
